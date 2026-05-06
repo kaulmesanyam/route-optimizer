@@ -3,6 +3,7 @@ import json
 import os
 import requests
 import time
+from tqdm import tqdm
 from django.core.management.base import BaseCommand
 from fuel_stops.models import FuelStation
 from django.conf import settings
@@ -33,7 +34,7 @@ class Command(BaseCommand):
         
         new_geocoded = 0
         try:
-            for city, state in unique_cities:
+            for city, state in tqdm(unique_cities, desc="Geocoding Cities"):
                 cache_key = f"{city}, {state}"
                 if cache_key not in city_cache:
                     url = f"https://nominatim.openstreetmap.org/search"
@@ -78,7 +79,7 @@ class Command(BaseCommand):
         FuelStation.objects.all().delete()
         
         batch = []
-        for row in stations:
+        for row in tqdm(stations, desc="Loading Stations to DB"):
             city = row['City'].strip()
             state = row['State'].strip()
             cache_key = f"{city}, {state}"
