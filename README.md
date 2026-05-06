@@ -6,7 +6,7 @@ The algorithm assumes:
 - The vehicle achieves **10 miles per gallon (mpg)**.
 - The vehicle has a **maximum range of 500 miles**.
 - The route and geometry are provided by the free OSRM routing API.
-- Geocoding is handled via OpenStreetMap's free Nominatim API.
+- Geocoding is handled via Open-Meteo (for bulk data loading) and OpenStreetMap's free Nominatim API (for user queries).
 
 ## Prerequisites
 - Python 3.9+
@@ -28,7 +28,7 @@ The algorithm assumes:
 
 3. **Install the dependencies**
    ```bash
-   pip install django djangorestframework requests
+   pip install django djangorestframework requests tqdm
    ```
 
 4. **Apply database migrations**
@@ -43,7 +43,7 @@ Run the data loader script:
 ```bash
 python manage.py load_fuel_data
 ```
-*Note: This script uses the free Nominatim API, which is strictly rate-limited to 1 request per second. To avoid bans, the script processes unique cities with a `time.sleep(1.1)`. The coordinates are cached locally in `city_coordinates_cache.json` so you can stop and resume the script without losing progress.*
+*Note: This script utilizes the free Open-Meteo geocoding API for extremely fast, non-rate-limited processing of thousands of cities. The coordinates are cached locally in `city_coordinates_cache.json` so you can safely stop and resume the script without losing progress.*
 
 ## Running the Server
 
@@ -102,3 +102,4 @@ curl -X GET "http://127.0.0.1:8000/api/plan-route/?start=Los Angeles, CA&finish=
 - **Routing Integration:** Only one request is sent to the OSRM routing API to generate the path. 
 - **Spatial Queries:** The algorithm computes a bounding box around the generated route and fetches all applicable fuel stations from SQLite. It uses the Haversine formula to project those stations onto the nearest point on the route.
 - **Greedy Optimization:** The algorithm traverses the route and dynamically calculates whether to buy just enough fuel to reach a cheaper station within range, or to fill the tank up entirely if no cheaper station exists ahead.
+- **Logging:** Comprehensive Python logging traces all critical algorithm decisions, OSRM requests, and spatial filtering steps directly in the console.
