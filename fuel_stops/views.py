@@ -25,17 +25,21 @@ class RoutePlanView(APIView):
             
         # 1. Geocode Start and Finish
         def geocode(loc):
-            url = "https://geocoding-api.open-meteo.com/v1/search"
+            # Open-Meteo does not support "City, State" formats well, so we use Nominatim here
+            url = "https://nominatim.openstreetmap.org/search"
             params = {
-                'name': loc,
-                'count': 1,
-                'format': 'json'
+                'q': f"{loc}, USA",
+                'format': 'json',
+                'limit': 1
+            }
+            headers = {
+                'User-Agent': 'RouteOptimizerApp/1.1 (kaulsanyam@gmail.com)'
             }
             try:
-                res = requests.get(url, params=params, timeout=10)
-                if res.status_code == 200 and 'results' in res.json() and len(res.json()['results']) > 0:
-                    data = res.json()['results'][0]
-                    return float(data['latitude']), float(data['longitude'])
+                res = requests.get(url, params=params, headers=headers, timeout=10)
+                if res.status_code == 200 and len(res.json()) > 0:
+                    data = res.json()[0]
+                    return float(data['lat']), float(data['lon'])
             except requests.exceptions.RequestException:
                 pass
             return None, None
