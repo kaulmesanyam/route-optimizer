@@ -1,10 +1,13 @@
 import math
 import requests
+import logging
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from django.db.models import F
 from .models import FuelStation
+
+logger = logging.getLogger(__name__)
 
 def haversine(lat1, lon1, lat2, lon2):
     R = 3958.8 # Earth radius in miles
@@ -20,7 +23,10 @@ class RoutePlanView(APIView):
         start_location = request.query_params.get('start', '').strip()
         finish_location = request.query_params.get('finish', '').strip()
         
+        logger.info(f"Received route request: start='{start_location}', finish='{finish_location}'")
+
         if not start_location or not finish_location:
+            logger.warning("Missing start or finish location in request.")
             return Response({'error': 'Please provide start and finish locations'}, status=status.HTTP_400_BAD_REQUEST)
             
         # 1. Geocode Start and Finish
@@ -48,18 +54,24 @@ class RoutePlanView(APIView):
         finish_lat, finish_lon = geocode(finish_location)
         
         if not start_lat or not finish_lat:
+            logger.error(f"Geocoding failed. Start coords: {start_lat},{start_lon} | Finish coords: {finish_lat},{finish_lon}")
             return Response({'error': 'Could not geocode one or both locations. Try formatting as "City, State".'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        logger.info(f"Geocoding successful. Start: ({start_lat}, {start_lon}), Finish: ({finish_lat}, {finish_lon})")
 
         # 2. Get Route from OSRM
         osrm_url = f"http://router.project-osrm.org/route/v1/driving/{start_lon},{start_lat};{finish_lon},{finish_lat}?overview=full&geometries=geojson"
+        logger.info("Requesting route from OSRM...")
         osrm_res = requests.get(osrm_url)
         if osrm_res.status_code != 200 or osrm_res.json().get('code') != 'Ok':
+            logger.error(f"OSRM routing failed. Status code: {osrm_res.status_code}")
             return Response({'error': 'Could not find a route.'}, status=status.HTTP_400_BAD_REQUEST)
             
         route_data = osrm_res.json()['routes'][0]
         geometry = route_data['geometry']
         coords = geometry['coordinates'] # List of [lon, lat]
         total_distance_miles = route_data['distance'] * 0.000621371 # meters to miles
+        logger.info(f"OSRM route retrieved successfully. Total distance: {total_distance_miles:.2f} miles. Path contains {len(coords)} coordinates.")
         
         # 3. Find Stations near the route
         # Calculate bounding box of the route to filter stations from DB quickly
@@ -101,6 +113,7 @@ class RoutePlanView(APIView):
                 })
                 
         valid_stations.sort(key=lambda x: x['dist_along_route'])
+        logger.info(f"Spatial filtering complete. Found {len(valid_stations)} stations within 5 miles of the route out of {stations.count()} in bounding box.")
         
         # 4. Optimization Algorithm (Greedy Gas Station)
         MAX_RANGE = 500
@@ -133,6 +146,7 @@ class RoutePlanView(APIView):
                     break
                     
             if not reachable:
+                logger.error(f"Routing algorithm failed: No stations reachable within {MAX_RANGE} miles from distance {current_node['dist_along_route']}.")
                 return Response({'error': 'Route not possible with 500 mile range. Try a different route.'}, status=status.HTTP_400_BAD_REQUEST)
                 
             # Is there a reachable node that is cheaper than the current node?
@@ -192,6 +206,8 @@ class RoutePlanView(APIView):
                     })
                 
                 current_node_idx = next_node_idx
+
+        logger.info(f"Algorithm complete. Calculated {len(stops)} stops with a total fuel cost of ${total_cost:.2f}.")
 
         return Response({
             'total_distance_miles': round(total_distance_miles, 2),
