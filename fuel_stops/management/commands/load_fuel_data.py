@@ -37,33 +37,30 @@ class Command(BaseCommand):
             for city, state in tqdm(unique_cities, desc="Geocoding Cities"):
                 cache_key = f"{city}, {state}"
                 if cache_key not in city_cache:
-                    url = f"https://nominatim.openstreetmap.org/search"
+                    url = "https://geocoding-api.open-meteo.com/v1/search"
                     params = {
-                        'city': city,
-                        'state': state,
-                        'country': 'USA',
-                        'format': 'json',
-                        'limit': 1
+                        'name': city,
+                        'count': 1,
+                        'format': 'json'
                     }
-                    headers = {
-                        'User-Agent': 'RouteOptimizerApp/1.1 (kaulsanyam@gmail.com)'
-                    }
-                    response = requests.get(url, params=params, headers=headers)
-                    if response.status_code == 200:
-                        data = response.json()
-                        if data:
-                            city_cache[cache_key] = {
-                                'lat': float(data[0]['lat']),
-                                'lon': float(data[0]['lon'])
-                            }
+                    try:
+                        response = requests.get(url, params=params, timeout=10)
+                        if response.status_code == 200:
+                            data = response.json()
+                            if 'results' in data and len(data['results']) > 0:
+                                city_cache[cache_key] = {
+                                    'lat': float(data['results'][0]['latitude']),
+                                    'lon': float(data['results'][0]['longitude'])
+                                }
+                            else:
+                                city_cache[cache_key] = None
                         else:
                             city_cache[cache_key] = None
-                    else:
-                        self.stdout.write(self.style.ERROR(f"Error {response.status_code} for {cache_key}"))
-                        break
+                    except requests.exceptions.RequestException:
+                        city_cache[cache_key] = None
                     
                     new_geocoded += 1
-                    time.sleep(1.1) # Respect Nominatim limit
+                    time.sleep(0.1) # Open-Meteo has a high rate limit (10k/day), so we can go faster!
                     
                     if new_geocoded % 50 == 0:
                         with open(cache_path, 'w') as f:
