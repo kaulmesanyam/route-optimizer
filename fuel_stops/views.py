@@ -17,8 +17,8 @@ def haversine(lat1, lon1, lat2, lon2):
 
 class RoutePlanView(APIView):
     def get(self, request):
-        start_location = request.query_params.get('start')
-        finish_location = request.query_params.get('finish')
+        start_location = request.query_params.get('start', '').strip()
+        finish_location = request.query_params.get('finish', '').strip()
         
         if not start_location or not finish_location:
             return Response({'error': 'Please provide start and finish locations'}, status=status.HTTP_400_BAD_REQUEST)
