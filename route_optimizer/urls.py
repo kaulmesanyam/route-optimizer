@@ -16,7 +16,9 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import path
+from fuel_stops.views import RoutePlanView
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('api/plan-route/', RoutePlanView.as_view(), name='plan_route'),
 ]
