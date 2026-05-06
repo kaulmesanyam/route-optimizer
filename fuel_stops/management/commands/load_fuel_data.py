@@ -46,7 +46,7 @@ class Command(BaseCommand):
                         'limit': 1
                     }
                     headers = {
-                        'User-Agent': 'RouteOptimizerApp/1.0 (test@example.com)'
+                        'User-Agent': 'RouteOptimizerApp/1.1 (kaulsanyam@gmail.com)'
                     }
                     response = requests.get(url, params=params, headers=headers)
                     if response.status_code == 200:
